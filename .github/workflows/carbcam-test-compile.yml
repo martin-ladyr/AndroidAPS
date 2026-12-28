@@ -38,14 +38,23 @@ jobs:
             echo "Unsafe connection permission found; artifact will not be published."
             exit 1
           fi
+          if grep -F "app.aaps.weardata.permission" /tmp/isolated_permissions.txt; then
+            echo "Production Wear data permission remains; artifact will not be published."
+            exit 1
+          fi
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/isolated_manifest.txt
+          if grep -F "app.aaps.plugins.sync.wear.receivers.WearDataReceiver" /tmp/isolated_manifest.txt; then
+            echo "Production Wear receiver remains; artifact will not be published."
+            exit 1
+          fi
           grep -F "application-label:'AAPS CarbCam TEST'" /tmp/isolated_badging.txt
           mkdir -p isolated-artifact
-          cp "$APK" isolated-artifact/AAPS-CarbCam-ISOLATED-TEST.apk
-          cp /tmp/isolated_badging.txt /tmp/isolated_permissions.txt isolated-artifact/
-          sha256sum isolated-artifact/AAPS-CarbCam-ISOLATED-TEST.apk
+          cp "$APK" isolated-artifact/AAPS-CarbCam-ISOLATED-TEST_V2.apk
+          cp /tmp/isolated_badging.txt /tmp/isolated_permissions.txt /tmp/isolated_manifest.txt isolated-artifact/
+          sha256sum isolated-artifact/AAPS-CarbCam-ISOLATED-TEST_V2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AAPS-CarbCam-ISOLATED-TEST
+          name: AAPS-CarbCam-ISOLATED-TEST_V2
           path: isolated-artifact/
           if-no-files-found: error
           retention-days: 7
