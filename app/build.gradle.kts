@@ -76,6 +76,13 @@ android {
         testInstrumentationRunner = "app.aaps.runners.AapsTestRunner"
     }
 
+    // This branch produces an isolated debug app, never an update of the live AAPS package.
+    buildTypes {
+        named("debug") {
+            applicationIdSuffix = ".carbcamtest"
+        }
+    }
+
     flavorDimensions += "standard"
     productFlavors {
         create("full") {

@@ -1,4 +1,4 @@
-name: CarbCam test-only compile
+name: CarbCam isolated APK
 on:
   push:
     branches: [carbcam4.0.1test]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  compile:
+  isolated-apk:
     if: github.ref == 'refs/heads/carbcam4.0.1test'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -19,7 +19,33 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Compile test-only debug integration
+      - name: Assemble isolated debug APK (no production secrets)
         run: |
           chmod +x gradlew
-          ./gradlew :app:compileFullDebugKotlin :app:processFullDebugMainManifest --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Xss4m"
+          ./gradlew :app:assembleFullDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Xss4m"
+      - name: Verify isolation before publishing artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/full/debug -type f -name '*.apk' -print -quit)
+          test -n "$APK"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name 'aapt' | sort -V | tail -1)
+          test -x "$AAPT"
+          "$AAPT" dump badging "$APK" > /tmp/isolated_badging.txt
+          "$AAPT" dump permissions "$APK" > /tmp/isolated_permissions.txt
+          grep -F "package: name='info.nightscout.androidaps.carbcamtest'" /tmp/isolated_badging.txt
+          if grep -E "android\.permission\.(INTERNET|BLUETOOTH[^']*|NFC|NEARBY_WIFI_DEVICES|UWB_RANGING|ACCESS_LOCAL_NETWORK)" /tmp/isolated_permissions.txt; then
+            echo "Unsafe connection permission found; artifact will not be published."
+            exit 1
+          fi
+          grep -F "application-label:'AAPS CarbCam TEST'" /tmp/isolated_badging.txt
+          mkdir -p isolated-artifact
+          cp "$APK" isolated-artifact/AAPS-CarbCam-ISOLATED-TEST.apk
+          cp /tmp/isolated_badging.txt /tmp/isolated_permissions.txt isolated-artifact/
+          sha256sum isolated-artifact/AAPS-CarbCam-ISOLATED-TEST.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AAPS-CarbCam-ISOLATED-TEST
+          path: isolated-artifact/
+          if-no-files-found: error
+          retention-days: 7
