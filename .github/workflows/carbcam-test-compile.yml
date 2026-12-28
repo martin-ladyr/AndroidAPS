@@ -1,0 +1,25 @@
+name: CarbCam test-only compile
+on:
+  push:
+    branches: [carbcam4.0.1test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/carbcam4.0.1test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile test-only debug integration
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:compileFullDebugKotlin :app:processFullDebugMainManifest --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Xss4m"

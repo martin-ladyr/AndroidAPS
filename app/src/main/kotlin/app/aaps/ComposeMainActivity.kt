@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import app.aaps.activities.WizardLaunchActivity
 import app.aaps.appshell.AapsAppRoot
 import app.aaps.appshell.navigation.AppRoute
 import app.aaps.appshell.navigation.ElementNavigator
@@ -236,6 +237,8 @@ class ComposeMainActivity : MetroAppCompatActivity() {
     }
     private var navController: NavHostController? = null
     private val _autoShowNotifications = mutableStateOf(false)
+    // Test-only, short-lived, in-process prefill; never accept carbohydrate values from an Activity intent.
+    private val pendingCarbCamRequest = mutableStateOf<WizardLaunchActivity.Prefill?>(null)
     private val disposable = CompositeDisposable()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -304,6 +307,21 @@ class ComposeMainActivity : MetroAppCompatActivity() {
         setContent {
             MainContent()
         }
+        acceptCarbCamTicket(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptCarbCamTicket(intent)
+    }
+
+    private fun acceptCarbCamTicket(intent: Intent?) {
+        if (!BuildConfig.DEBUG || intent == null) return
+        val ticket = intent.getStringExtra(WizardLaunchActivity.EXTRA_TICKET) ?: return
+        intent.removeExtra(WizardLaunchActivity.EXTRA_TICKET)
+        val request = WizardLaunchActivity.consume(ticket) ?: return
+        pendingCarbCamRequest.value = request
     }
 
     @Composable
@@ -473,6 +491,19 @@ class ComposeMainActivity : MetroAppCompatActivity() {
             onRefused = { finish() }
         ) {
             AppNavHost(navController)
+            if (BuildConfig.DEBUG && appLock.value == AppLockState.OPEN && config.appInitialized) {
+                val request = pendingCarbCamRequest.value
+                LaunchedEffect(request) {
+                    if (request != null) {
+                        pendingCarbCamRequest.value = null
+                        if (!request.expired()) {
+                            navController.navigate(
+                                AppRoute.WizardDialog.createRoute(carbs = request.carbs, notes = request.notes)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
