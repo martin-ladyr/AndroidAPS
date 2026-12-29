@@ -190,6 +190,9 @@ jobs:
           else
             VERSION=$(grep 'val appVersion' buildSrc/src/main/kotlin/Versions.kt | awk -F '"' '{print $2}')
           fi
+          if echo "$BRANCH_NAME ${GITHUB_REF_NAME:-}" | grep -qi 'carbcam'; then
+            VERSION="${VERSION}-carbcam"
+          fi
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
       - name: Set up JDK

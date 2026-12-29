@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import app.aaps.activities.WizardLaunchActivity
 import app.aaps.appshell.AapsAppRoot
 import app.aaps.appshell.navigation.AppRoute
 import app.aaps.appshell.navigation.ElementNavigator
@@ -236,6 +237,8 @@ class ComposeMainActivity : MetroAppCompatActivity() {
     }
     private var navController: NavHostController? = null
     private val _autoShowNotifications = mutableStateOf(false)
+    // CarbCam: pending in-process wizard prefill staged by WizardLaunchActivity.
+    private val pendingCarbCamRequest = mutableStateOf<WizardLaunchActivity.Prefill?>(null)
     private val disposable = CompositeDisposable()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -304,6 +307,21 @@ class ComposeMainActivity : MetroAppCompatActivity() {
         setContent {
             MainContent()
         }
+        acceptCarbCamTicket(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptCarbCamTicket(intent)
+    }
+
+    private fun acceptCarbCamTicket(intent: Intent?) {
+        intent ?: return
+        val ticket = intent.getStringExtra(WizardLaunchActivity.EXTRA_TICKET) ?: return
+        intent.removeExtra(WizardLaunchActivity.EXTRA_TICKET)
+        val request = WizardLaunchActivity.consume(ticket) ?: return
+        pendingCarbCamRequest.value = request
     }
 
     @Composable
@@ -473,6 +491,22 @@ class ComposeMainActivity : MetroAppCompatActivity() {
             onRefused = { finish() }
         ) {
             AppNavHost(navController)
+            if (appLock.value == AppLockState.OPEN) {
+                val request = pendingCarbCamRequest.value
+                LaunchedEffect(request) {
+                    if (request != null) {
+                        pendingCarbCamRequest.value = null
+                        if (!request.expired() && ElementType.BOLUS_WIZARD.isAvailable(visibilityContext)) {
+                            val encodedNotes = request.notes.takeIf { it.isNotEmpty() }?.let(Uri::encode)
+                            navigator(navController).guarded(ProtectionCheck.Protection.BOLUS) {
+                                navController.navigate(
+                                    AppRoute.WizardDialog.createRoute(carbs = request.carbs, notes = encodedNotes)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
